@@ -29,6 +29,7 @@ jobs:
             --name EVE_officer_monitor `
             --collect-all rapidocr_onnxruntime `
             --collect-all onnxruntime `
+            --collect-all botpy `
             monitor_ui.py
 
       - name: 上传构建产物

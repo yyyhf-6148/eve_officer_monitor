@@ -16,7 +16,7 @@
 - **单 / 多线程识别**：多线程每角色并行；单线程按角色轮转，始终扫各角色最新一张图
 - **性能可调**：OCR 节流间隔、OCR 线程数（核数上限）均可自定义
 - **强提醒**：目标在视野期间每 3 秒提醒一次（蜂鸣 + QQ 群消息），消失后自动停止；弹窗在出现瞬间弹一次
-- **QQ 群提醒**：配合服务端 [eve_qq_alert_server](https://github.com/yyyhf-6148/eve_qq_alert_server)（官方 QQ 机器人接口），消息格式 `角色：xxx / 检测到指定NPC：xxx`
+- **QQ 群提醒**：支持**直连模式**（本地直发官方 QQ 机器人接口，免服务器）和**服务器模式**（经 [eve_qq_alert_server](https://github.com/yyyhf-6148/eve_qq_alert_server) 转发），消息格式 `角色：xxx / 检测到指定NPC：xxx`
 
 ## 快速开始（免安装，直接用 exe）
 
@@ -61,18 +61,20 @@ D:\evescreenshots\
 - **提示音**：视野期间每 3 秒蜂鸣
 - **发送到 QQ 服务器**：视野期间每 3 秒向服务端 POST 告警，由服务端转发 QQ 群
 
-### 5. QQ 群提醒（可选）
+### 5. QQ 群提醒（可选，两种模式）
 
-服务端部署见 [eve_qq_alert_server](https://github.com/yyyhf-6148/eve_qq_alert_server)（Docker Compose 一键部署，填入官方 QQ 机器人 AppID/AppSecret 即可）。
+**直连模式（推荐，免服务器）**：本地软件直接连接官方 QQ 机器人接口，不需要部署任何服务端。
 
-部署后：
+1. 在 [QQ 开放平台](https://q.qq.com) 创建机器人，拿到 AppID / AppSecret，并添加到目标 QQ 群
+2. 群机器人资料卡开启「机器人主动在群聊内发言」
+3. 本地 UI 选「直连模式」，填 AppID、AppSecret，点「测试连接」验证上线
+4. 群里 `@机器人 whoami` 获取 group_openid，填入「群组 ID」
 
-1. 把机器人拉进 QQ 群，群里 `@机器人 whoami`，机器人回复本群 `group_openid`
-2. 本地 UI 填：**服务器 IP**、**端口**（服务端映射端口，默认 8800）、**群组 ID**（上一步的 group_openid）
-3. 「测试连接」可验证服务器在线与 QQ 网关状态
-4. 勾选「发送到 QQ 服务器」
+> 注意：直连模式的 AppSecret 明文保存在本地 `ui_config.json`，分享配置文件时注意。
 
-> 服务端需在群机器人资料卡开启「机器人主动在群聊内发言」；QQ 官方主动消息有频控（单群约 20 条/分钟），3 秒强提醒可能触发限流，属平台限制。
+**服务器模式**：通过独立服务端 [eve_qq_alert_server](https://github.com/yyyhf-6148/eve_qq_alert_server) 转发（Docker Compose 部署），适合多个人共用一个机器人、或不想在本地保存凭证的场景。填服务器 IP、端口、群组 ID 即可。
+
+> 官方主动消息有频控（单群约 20 条/分钟），3 秒强提醒可能触发限流，属平台限制。
 
 ### 6. 识别模式与性能设置
 

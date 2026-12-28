@@ -1,3 +1,4 @@
 rapidocr_onnxruntime
 pillow
 watchdog
+qq-botpy

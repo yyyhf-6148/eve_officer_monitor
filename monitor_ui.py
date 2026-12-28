@@ -70,6 +70,9 @@ DEFAULTS = {
     "alert_popup": True,
     "alert_sound": True,
     "alert_server": False,
+    "qq_mode": "server",   # server=服务器模式, direct=直连模式(本地直发官方QQ接口)
+    "qq_appid": "",
+    "qq_secret": "",
     "server_ip": "127.0.0.1",
     "server_port": "8800",
     "group_openid": "",
@@ -107,9 +110,10 @@ def make_matcher(targets):
 class MonitorEngine:
     """后台监控: 看目录 -> 按角色多线程 OCR(最新优先,积压丢弃) -> 强提醒循环"""
 
-    def __init__(self, cfg, log_cb):
+    def __init__(self, cfg, log_cb, qq_client=None):
         self.cfg = cfg
         self.log = log_cb
+        self.qq_client = qq_client  # 直连模式的 QQ 客户端(App 持有)
         self.ocr_interval = float(cfg.get("ocr_interval", MIN_OCR_INTERVAL))  # 0=单线程不限速
         self.ocr_threads = max(1, int(cfg.get("ocr_threads", OCR_THREADS)))
         self.running = False
@@ -360,6 +364,16 @@ class MonitorEngine:
             self._send_server(char, target)
 
     def _send_server(self, char, target):
+        if self.cfg.get("qq_mode") == "direct":
+            # 直连模式: 本地直接调官方QQ接口
+            if self.qq_client is None:
+                self.log(f"[{char}] 直连模式未配置QQ客户端")
+                return
+            ok, detail = self.qq_client.send(char, target, self.cfg["group_openid"])
+            self.log(f"[{char}] 已发送QQ提醒: {target}" if ok
+                     else f"[{char}] QQ发送失败: {detail}")
+            return
+        # 服务器模式: HTTP POST 到独立服务端
         url = f"http://{self.cfg['server_ip']}:{self.cfg['server_port']}/alert"
         payload = json.dumps({
             "character": char,
@@ -444,6 +458,7 @@ class App(tk.Tk):
         self.resizable(False, False)
         self.cfg = self._load_config()
         self.engine = None
+        self.qq_client = None      # 直连模式的 QQ 客户端(懒加载)
         self.log_queue = queue.Queue()
         self._build_ui()
         self.after(200, self._drain_logs)
@@ -506,7 +521,7 @@ class App(tk.Tk):
         self.var_server = tk.BooleanVar(value=self.cfg["alert_server"])
         ttk.Checkbutton(fr_alert, text="弹窗(出现时一次)", variable=self.var_popup).pack(side="left", padx=8, pady=4)
         ttk.Checkbutton(fr_alert, text="提示音", variable=self.var_sound).pack(side="left", padx=8)
-        ttk.Checkbutton(fr_alert, text="发送到QQ服务器", variable=self.var_server).pack(side="left", padx=8)
+        ttk.Checkbutton(fr_alert, text="QQ群提醒", variable=self.var_server).pack(side="left", padx=8)
         ttk.Separator(fr_alert, orient="vertical").pack(side="left", fill="y", padx=6, pady=2)
         ttk.Label(fr_alert, text="识别模式:").pack(side="left")
         self.var_single = tk.BooleanVar(value=self.cfg["single_thread"])
@@ -526,19 +541,44 @@ class App(tk.Tk):
         ttk.Entry(fr_perf, textvariable=self.var_threads, width=4).pack(side="left")
         ttk.Label(fr_perf, text="(多线程=每角色核数上限)", foreground="gray").pack(side="left", padx=6)
 
-        # 服务器
-        fr_srv = ttk.LabelFrame(self, text="QQ 服务器")
-        fr_srv.grid(row=5, column=0, columnspan=3, sticky="ew", **pad)
-        ttk.Label(fr_srv, text="服务器IP:").grid(row=0, column=0, padx=4, pady=4)
+        # QQ 通知(双模式)
+        fr_qq = ttk.LabelFrame(self, text="QQ 通知")
+        fr_qq.grid(row=5, column=0, columnspan=3, sticky="ew", **pad)
+        self.var_qqmode = tk.StringVar(value=self.cfg["qq_mode"])
+        ttk.Radiobutton(fr_qq, text="服务器模式", value="server",
+                        variable=self.var_qqmode, command=self._switch_qqmode
+                        ).grid(row=0, column=0, sticky="w", padx=6)
+        ttk.Radiobutton(fr_qq, text="直连模式(官方接口,免服务器)", value="direct",
+                        variable=self.var_qqmode, command=self._switch_qqmode
+                        ).grid(row=0, column=1, columnspan=3, sticky="w")
+
+        # --- 服务器模式 ---
+        self.fr_server = ttk.Frame(fr_qq)
+        self.fr_server.grid(row=1, column=0, columnspan=4, sticky="ew")
+        ttk.Label(self.fr_server, text="服务器IP:").grid(row=0, column=0, padx=4, pady=4)
         self.var_ip = tk.StringVar(value=self.cfg["server_ip"])
-        ttk.Entry(fr_srv, textvariable=self.var_ip, width=15).grid(row=0, column=1)
-        ttk.Label(fr_srv, text="端口:").grid(row=0, column=2)
+        ttk.Entry(self.fr_server, textvariable=self.var_ip, width=15).grid(row=0, column=1)
+        ttk.Label(self.fr_server, text="端口:").grid(row=0, column=2)
         self.var_port = tk.StringVar(value=self.cfg["server_port"])
-        ttk.Entry(fr_srv, textvariable=self.var_port, width=6).grid(row=0, column=3)
-        ttk.Label(fr_srv, text="群组ID(group_openid):").grid(row=1, column=0, padx=4, pady=4)
+        ttk.Entry(self.fr_server, textvariable=self.var_port, width=6).grid(row=0, column=3)
+        ttk.Label(self.fr_server, text="群组ID(group_openid):").grid(row=1, column=0, padx=4, pady=4)
         self.var_gid = tk.StringVar(value=self.cfg["group_openid"])
-        ttk.Entry(fr_srv, textvariable=self.var_gid, width=34).grid(row=1, column=1, columnspan=2, sticky="w")
-        ttk.Button(fr_srv, text="测试连接", command=self._test_server).grid(row=1, column=3, padx=4)
+        ttk.Entry(self.fr_server, textvariable=self.var_gid, width=34).grid(row=1, column=1, columnspan=2, sticky="w")
+        ttk.Button(self.fr_server, text="测试连接", command=self._test_server).grid(row=1, column=3, padx=4)
+
+        # --- 直连模式 ---
+        self.fr_direct = ttk.Frame(fr_qq)
+        self.fr_direct.grid(row=2, column=0, columnspan=4, sticky="ew")
+        ttk.Label(self.fr_direct, text="AppID:").grid(row=0, column=0, padx=4, pady=4)
+        self.var_appid = tk.StringVar(value=self.cfg["qq_appid"])
+        ttk.Entry(self.fr_direct, textvariable=self.var_appid, width=14).grid(row=0, column=1)
+        ttk.Label(self.fr_direct, text="AppSecret:").grid(row=0, column=2)
+        self.var_secret = tk.StringVar(value=self.cfg["qq_secret"])
+        ttk.Entry(self.fr_direct, textvariable=self.var_secret, width=26, show="*").grid(row=0, column=3)
+        ttk.Label(self.fr_direct, text="群组ID(group_openid):").grid(row=1, column=0, padx=4, pady=4)
+        ttk.Entry(self.fr_direct, textvariable=self.var_gid, width=34).grid(row=1, column=1, columnspan=2, sticky="w")
+        ttk.Button(self.fr_direct, text="测试连接", command=self._test_direct).grid(row=1, column=3, padx=4)
+        self._switch_qqmode()
 
         # 控制
         fr_btn = ttk.Frame(self)
@@ -679,6 +719,9 @@ class App(tk.Tk):
             "single_thread": self.var_single.get(),
             "ocr_interval": self._num(self.var_interval.get(), 2.0, 0.0),
             "ocr_threads": int(self._num(self.var_threads.get(), 2, 1.0)),
+            "qq_mode": self.var_qqmode.get(),
+            "qq_appid": self.var_appid.get().strip(),
+            "qq_secret": self.var_secret.get().strip(),
             "server_ip": self.var_ip.get().strip(),
             "server_port": self.var_port.get().strip(),
             "group_openid": self.var_gid.get().strip(),
@@ -696,8 +739,14 @@ class App(tk.Tk):
         if self.cfg["alert_server"] and not self.cfg["group_openid"]:
             if not messagebox.askyesno("提示", "未填写群组ID,QQ提醒会失败。\n仍要继续吗?"):
                 return
+        qq_client = None
+        if self.cfg["alert_server"] and self.cfg["qq_mode"] == "direct":
+            if not self.cfg["qq_appid"] or not self.cfg["qq_secret"]:
+                messagebox.showerror("错误", "直连模式需要填写 AppID 和 AppSecret")
+                return
+            qq_client = self._ensure_qq_client()
         try:
-            self.engine = MonitorEngine(dict(self.cfg), self._log)
+            self.engine = MonitorEngine(dict(self.cfg), self._log, qq_client=qq_client)
             self.engine.start()
         except Exception as e:
             messagebox.showerror("启动失败", str(e))
@@ -717,6 +766,48 @@ class App(tk.Tk):
         self.var_status.set("已停止")
         self._log("已停止监控")
 
+    # ---------- QQ 双模式 ----------
+    def _switch_qqmode(self):
+        if self.var_qqmode.get() == "direct":
+            self.fr_server.grid_remove()
+            self.fr_direct.grid()
+        else:
+            self.fr_direct.grid_remove()
+            self.fr_server.grid()
+
+    def _ensure_qq_client(self):
+        """创建/复用直连客户端;凭证变化时重建"""
+        appid = self.var_appid.get().strip()
+        secret = self.var_secret.get().strip()
+        if self.qq_client and (self.qq_client.appid != appid or
+                               self.qq_client.secret != secret):
+            self.qq_client.stop()
+            self.qq_client = None
+        if self.qq_client is None:
+            from qq_direct import QQDirectClient
+            self.qq_client = QQDirectClient(appid, secret, self._log)
+        self.qq_client.start()
+        return self.qq_client
+
+    def _test_direct(self):
+        if not self.var_appid.get().strip() or not self.var_secret.get().strip():
+            messagebox.showerror("错误", "请填写 AppID 和 AppSecret")
+            return
+        client = self._ensure_qq_client()
+
+        def check():
+            for _ in range(30):          # 最多等15秒连网关
+                if client.connected.is_set():
+                    break
+                time.sleep(0.5)
+            ok = client.connected.is_set()
+            self.after(0, lambda: messagebox.showinfo(
+                "测试结果", "QQ 网关已连接,机器人上线正常" if ok
+                else "15秒内未连上 QQ 网关,请检查 AppID/AppSecret 是否正确"))
+
+        threading.Thread(target=check, daemon=True).start()
+
+    # ---------- 提醒测试 ----------
     def _test_server(self):
         url = f"http://{self.var_ip.get().strip()}:{self.var_port.get().strip()}/health"
         try:
@@ -730,6 +821,8 @@ class App(tk.Tk):
     def _on_close(self):
         self._stop()
         self._collect_config()
+        if self.qq_client:
+            self.qq_client.stop()
         self.destroy()
 
     # ---------- 线程安全日志 ----------
