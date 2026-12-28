@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+build/
+dist/
+dist_new/
+ui_config*.json
+alerts.log
+*.bat
+
+# 服务端已独立成另一个仓库
+server/

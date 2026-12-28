@@ -1,0 +1,29 @@
+{
+  "watch_dir": "D:\\evescreenshots",
+  "file_extensions": [".jpg", ".jpeg", ".png"],
+  "crop_region_ratio": {
+    "left": 0.55,
+    "top": 0.08,
+    "right": 1.0,
+    "bottom": 0.62
+  },
+  "targets": [
+    "布瑞恩·杰尔朵拉",
+    "图万·奥斯",
+    "塞特勒·斯察兰",
+    "科尔马克·瓦加"
+  ],
+  "match": {
+    "fuzzy_threshold": 0.72,
+    "min_prefix_chars": 3
+  },
+  "alert": {
+    "cooldown_seconds": 60,
+    "popup_title": "EVE 官员怪提醒",
+    "play_sound": true,
+    "sound_frequency": 1200,
+    "sound_duration_ms": 800
+  },
+  "settle_delay_seconds": 0.5,
+  "log_file": "alerts.log"
+}
