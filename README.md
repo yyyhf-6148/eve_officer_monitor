@@ -2,6 +2,8 @@
 
 监控 EVE Online 定时截图，OCR 识别总览中出现的指定 NPC（官员怪等），发现后弹窗 / 提示音 / QQ 群强提醒，直到目标消失。
 
+配套自动截图软件：[eve-online-auto-screenshot](https://github.com/yyyhf-6148/eve-online-auto-screenshot)（定时截取游戏画面并按角色分文件夹保存）。
+
 纯本地识别（RapidOCR），无需联网上传截图。
 
 ## 功能
@@ -29,7 +31,7 @@
 
 ### 1. 截图文件夹
 
-点「浏览」选择你的截图目录（如 `D:\evescreenshots`）。
+先用配套截图软件 [eve-online-auto-screenshot](https://github.com/yyyhf-6148/eve-online-auto-screenshot) 开启定时截图，再点「浏览」选择你的截图目录（如 `D:\evescreenshots`）。
 目录结构支持按角色分子文件夹：
 
 ```
